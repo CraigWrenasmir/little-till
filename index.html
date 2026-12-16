@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Little Till</title>
+<meta name="claude:search" content="A pretend payment terminal for playing shop. Tap food tiles to build an order with a running total, press Charge, then tap the dark card screen to pay: a ding plays, a green Approved tick appears and a printed-style receipt follows. Like a toy cash register or card reader for a play kitchen.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--paper:#f4f1eb;--ink:#1d1d1f;--green:#21b366;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.4 Nunito,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #3a8bfd;outline-offset:2px}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+
+/* Register */
+#reg{padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:8px;padding:12px 16px 4px}
+header h1{flex:1;margin:0;font-size:28px;font-weight:900;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gear{width:44px;height:44px;border-radius:50%;font-size:30px;color:#8a8a8e;display:grid;place-items:center}
+.grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px;padding:12px 16px 16px;align-content:start}
+.tile{position:relative;border-radius:20px;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px;border:3px solid transparent;transition:transform .12s}
+.tile:active{transform:scale(.94)}
+.tile .e{font-size:42px;line-height:1.1}
+.tile .n{font-weight:800;font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .p{font-weight:800;font-size:15px;opacity:.7;font-variant-numeric:tabular-nums}
+.tile .q{position:absolute;top:-8px;right:-8px;min-width:28px;height:28px;padding:0 7px;border-radius:14px;color:#fff;font-weight:900;font-size:15px;display:grid;place-items:center;animation:pop .2s}
+@keyframes pop{from{transform:scale(.3)}}
+.panel{background:#fff;border-radius:26px 26px 0 0;box-shadow:0 -2px 14px rgba(0,0,0,.08);padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.lines{max-height:150px;overflow-y:auto}
+.line{display:flex;align-items:center;gap:10px;min-height:38px;font-size:17px;font-weight:700}
+.line .x{color:#8a8a8e;font-size:15px}
+.line .amt{margin-left:auto;font-variant-numeric:tabular-nums}
+.minus{width:36px;height:36px;border-radius:50%;background:#ececee;color:#6b6b70;font-size:22px;font-weight:900;line-height:1}
+.empty{text-align:center;color:#8a8a8e;font-weight:700;padding:10px 0}
+.total{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid #e6e6e8;margin-top:6px;padding-top:8px;font-weight:800;font-size:20px}
+.total b{font-size:26px;font-weight:900;font-variant-numeric:tabular-nums}
+.acts{display:flex;gap:10px;margin-top:10px}
+.bin{width:56px;height:56px;border-radius:16px;background:#ececee;font-size:22px}
+.charge{flex:1;height:56px;border-radius:16px;background:#111;color:#fff;font-size:21px;font-weight:900;font-variant-numeric:tabular-nums}
+.charge:disabled{background:#c4c4c6}
+
+/* Terminal */
+#term{background:#000;color:#fff;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 20px);text-align:center}
+.close{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:16px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.13);color:rgba(255,255,255,.75);font-size:20px;font-weight:900;z-index:2}
+.shop{color:rgba(255,255,255,.5);font-weight:700;height:44px;line-height:44px}
+.lbl{margin-top:24px;font-size:20px;color:rgba(255,255,255,.6);font-weight:700}
+.big{font-size:clamp(52px,19vw,84px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.pad{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.ring{position:relative;width:150px;height:150px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.ring svg{width:64px;height:64px}
+.ring i{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(255,255,255,.45);animation:wave 2.1s ease-out infinite}
+.ring i:nth-child(2){animation-delay:.7s}.ring i:nth-child(3){animation-delay:1.4s}
+@keyframes wave{from{transform:scale(1);opacity:.9}to{transform:scale(1.9);opacity:0}}
+.tap{font-size:28px;font-weight:900}
+.hint{color:rgba(255,255,255,.45);font-weight:700;font-size:15px}
+.busy .ring i{animation:none;opacity:0}
+.busy .ring{animation:throb .5s ease-in-out infinite alternate}
+@keyframes throb{to{transform:scale(.9)}}
+
+/* Approved */
+#ok{background:var(--green);color:#fff;align-items:center;justify-content:center;gap:14px;text-align:center}
+.tick{width:150px;height:150px;border-radius:50%;background:#fff;display:grid;place-items:center;animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
+.tick svg{width:84px;height:84px}
+.tick path{stroke-dasharray:80;stroke-dashoffset:80;animation:draw .35s .15s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+#ok h2{margin:6px 0 0;font-size:46px;font-weight:900;line-height:1}
+#ok .amt{font-size:30px;font-weight:800;opacity:.9}
+#ok .thanks{font-size:24px;font-weight:800}
+
+/* Receipt */
+#rec{background:#e5e5e7;padding:calc(env(safe-area-inset-top) + 16px) 24px calc(env(safe-area-inset-bottom) + 16px);gap:16px}
+.roll{flex:1;overflow-y:auto}
+.paper{background:#fff;padding:26px 22px 40px;font:15px/1.5 var(--mono);color:#111;text-align:center;clip-path:polygon(var(--zig));filter:drop-shadow(0 4px 10px rgba(0,0,0,.12));animation:print .6s ease-out}
+@keyframes print{from{transform:translateY(-30px);opacity:0}}
+.paper h3{margin:0 0 4px;font-size:20px;font-weight:800;letter-spacing:.02em}
+.paper hr{border:0;border-top:1.5px dashed rgba(0,0,0,.45);margin:12px 0}
+.row{display:flex;justify-content:space-between;gap:10px;text-align:left}
+.each{color:#888;font-size:13px;text-align:left;padding-left:2.5em}
+.tot{font-size:19px;font-weight:800}
+.paper .heart{color:#fa7366;font-size:20px}
+.done{height:56px;border-radius:16px;background:#111;color:#fff;font-size:21px;font-weight:900;flex:none}
+
+/* Settings */
+#set{background:#f2f2f7;padding-top:env(safe-area-inset-top);overflow-y:auto;display:block}
+.bar{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:#f2f2f7;z-index:1}
+.bar h2{margin:0;font-size:18px;font-weight:900}
+.bar button{font-weight:800;color:#0a6cff;min-height:44px;padding:0 6px}
+.sec{margin:8px 16px 20px}
+.sec h4{margin:0 0 6px 4px;font-size:13px;color:#6b6b70;font-weight:800}
+.card{background:#fff;border-radius:14px;overflow:hidden}
+.field{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #ececee}
+.field:last-child{border-bottom:0}
+.field input{font:16px Nunito,system-ui,sans-serif;font-weight:700;border:0;background:#f4f4f6;border-radius:10px;padding:10px;min-height:44px;width:100%}
+.field .em{width:58px;text-align:center;font-size:22px;padding:6px}
+.field .pr{width:92px;text-align:right}
+.field .del{width:44px;height:44px;flex:none;color:#e5484d;font-size:22px;font-weight:900}
+.vh{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.add{display:block;width:100%;padding:14px;color:#0a6cff;font-weight:800;text-align:left}
+.note{color:#6b6b70;font-size:13px;margin:6px 4px 0}
+.reset{color:#e5484d;font-weight:800;width:100%;padding:14px;text-align:left}
+/* Lean mode: the terminal turns into a stage */
+.stage{position:relative;width:100%;height:min(44vh,340px);display:grid;place-items:center}
+.ring{transition:transform .6s cubic-bezier(.5,-.4,.6,1),opacity .5s}
+.spot{position:absolute;inset:0;opacity:0;transition:opacity 1.2s;pointer-events:none;background:radial-gradient(ellipse 55% 75% at 50% 0%,rgba(255,205,90,.5),rgba(255,205,90,.08) 60%,transparent 75%),linear-gradient(#1c0b38,#06020d)}
+#dancer{position:absolute;inset:0;width:100%;height:100%;opacity:0;transform:translateY(40px) scale(.4);transition:opacity .7s,transform .9s cubic-bezier(.3,1.5,.5,1);filter:drop-shadow(0 0 10px rgba(255,205,90,.5));overflow:visible}
+#dancer .fig{fill:#0d0718;transform-box:view-box;transform-origin:112px 388px}
+#dancer .band{fill:#ffcd5a}
+#dancer .arm{stroke:#0d0718;stroke-width:15;stroke-linecap:round;fill:none}
+#dancer .hat{transform-box:view-box;transform-origin:106px 82px}
+#dancer .floor{fill:rgba(255,205,90,.35);transform-box:view-box;transform-origin:112px 392px}
+#term.wobble .ring,#term.wobble .big{animation:jig .13s steps(2) infinite alternate}
+#term.wobble .tap{animation:jig .2s infinite alternate}
+@keyframes jig{from{transform:rotate(-7deg) translateX(-3px)}to{transform:rotate(7deg) translateX(3px)}}
+#term.lean .spot{opacity:1}
+#term.lean .ring{transform:scale(0) rotate(200deg);opacity:0}
+#term.lean #dancer{opacity:1;transform:none}
+#term.lean .fig{animation:lean 4.138s ease-in-out infinite}
+#term.lean .hat{animation:tip 4.138s ease-in-out infinite}
+#term.lean .floor{animation:stretch 4.138s ease-in-out infinite}
+#term.lean .tap,#term.lean .big{color:#ffcd5a;transform-origin:30% 100%;animation:tlean 4.138s ease-in-out infinite}
+#term.lean .lbl,#term.lean .shop{color:rgba(255,205,90,.6)}
+#term .shop,#term .lbl,#term .big,#term .pad{position:relative;z-index:1}
+.spot{z-index:0}
+@keyframes lean{0%,18%{transform:rotate(0)}24%{transform:rotate(-4deg)}42%,78%{transform:rotate(42deg)}92%,100%{transform:rotate(0)}}
+@keyframes tip{0%,4%{transform:none}9%{transform:translateY(-14px) rotate(-14deg)}15%,100%{transform:none}}
+@keyframes stretch{0%,18%{transform:none}42%,78%{transform:scaleX(1.9) translateX(14px)}92%,100%{transform:none}}
+@keyframes tlean{0%,18%{transform:none}42%,78%{transform:skewX(-24deg)}92%,100%{transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tick path{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+
+<section class="screen" id="reg">
+  <header><h1 id="shopName">Henry's Kitchen</h1><button class="gear" id="openSet" aria-label="Settings">⚙︎</button></header>
+  <div class="grid" id="grid"></div>
+  <div class="panel">
+    <div id="order"></div>
+    <div class="acts">
+      <button class="bin" id="clear" aria-label="Clear order" hidden>🗑</button>
+      <button class="charge" id="charge" disabled>Charge</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="term" hidden>
+  <button class="close" id="cancel" aria-label="Cancel">✕</button>
+  <div class="shop" id="termShop"></div>
+  <div class="lbl">Total</div>
+  <div class="big" id="termAmt">$0.00</div>
+  <div class="spot"></div>
+  <div class="pad" id="pad" role="button" aria-label="Tap your card here to pay">
+    <div class="stage">
+      <div class="ring"><i></i><i></i><i></i>
+        <svg viewBox="0 0 64 64" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"><path d="M22 20c5 7 5 17 0 24"/><path d="M32 13c8 11 8 27 0 38"/><path d="M42 6c11 15 11 37 0 52"/></svg>
+      </div>
+      <svg id="dancer" viewBox="-118 0 460 400" aria-hidden="true">
+        <ellipse class="floor" cx="112" cy="392" rx="44" ry="6"/>
+        <g class="fig">
+          <path d="M86 236 L116 236 L118 380 L102 380 L101 296 L99 380 L84 380 Z"/>
+          <rect x="78" y="374" width="28" height="13" rx="6"/>
+          <rect x="98" y="374" width="34" height="13" rx="6"/>
+          <path d="M78 134 Q100 122 122 134 L125 250 L75 250 Z"/>
+          <path class="arm" d="M101 142 L108 236"/>
+          <rect x="97" y="108" width="13" height="22"/>
+          <circle cx="104" cy="98" r="19"/>
+          <path d="M121 94 L130 104 L120 108 Z"/>
+          <g class="hat"><ellipse cx="106" cy="82" rx="34" ry="5.5"/><path d="M88 82 L90 57 Q106 49 122 57 L124 82 Z"/><rect class="band" x="89" y="71" width="34" height="5"/></g>
+        </g>
+      </svg>
+    </div>
+    <div class="tap" id="tapTxt">Tap your card here</div>
+    <div class="hint" id="hint">Tap the card anywhere on the screen</div>
+  </div>
+</section>
+
+<section class="screen" id="ok" hidden>
+  <div class="tick"><svg viewBox="0 0 84 84" fill="none" stroke="#21b366" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M20 44l15 15 30-33"/></svg></div>
+  <h2>Approved</h2>
+  <div class="amt" id="okAmt"></div>
+  <div class="thanks" id="thanks">Thank you!</div>
+</section>
+
+<section class="screen" id="rec" hidden>
+  <div class="roll"><div class="paper" id="paper"></div></div>
+  <button class="done" id="newSale">New sale</button>
+</section>
+
+<section class="screen" id="set" hidden>
+  <div class="bar"><span style="width:60px"></span><h2>Settings</h2><button id="closeSet">Done</button></div>
+  <div class="sec"><h4>Shop name</h4><div class="card"><div class="field"><input id="shopIn" maxlength="30"></div></div></div>
+  <div class="sec"><h4>Items</h4><div class="card"><div id="itemsEd"></div><button class="add" id="addItem">＋ Add an item</button></div>
+    <p class="note">Change a name, picture or price and it saves straight away. Prices like 8 or 5.50.</p></div>
+  <div class="sec"><h4>Lean music</h4><div class="card">
+    <div class="field" id="songNow" style="padding:14px;font-weight:700"></div>
+    <label class="add" for="songFile" tabindex="0">Choose a MIDI file…</label>
+    <input type="file" id="songFile" class="vh">
+    <button class="add" id="songReset">Use the built-in groove</button></div>
+    <p class="note">Pick a .mid file and the Lean dances to it. It stays on this device.</p></div>
+  <div class="sec"><h4>Takings</h4><div class="card"><div class="field" id="takings" style="padding:14px;font-weight:700"></div></div></div>
+  <div class="sec"><div class="card"><button class="reset" id="reset">Put the starter menu back</button></div></div>
+</section>
+
+<script>
+{
+const COLS = ['#fa7366','#fd9e3d','#facc40','#66c76b','#33b8b8','#4d8cf2','#8c6be6','#f273b3'];
+const STARTER = [['Pancakes','🥞',800,1],['Milkshake','🥤',600,7],['Pizza','🍕',1200,0],['Coffee','☕️',500,6],['Ice cream','🍦',400,5],['Burger','🍔',1000,2],['Chips','🍟',400,3],['Cupcake','🧁',300,4],['Croissant','🥐',550,1],['Lean','🎩',1988,6]]
+  .map(([name,emoji,cents,tint]) => ({id: Math.random().toString(36).slice(2), name, emoji, cents, tint, special: name === 'Lean' ? 'lean' : undefined}));
+const KEY = 'littletill-v1', SONGKEY = 'littletill-song';
+let S = {shop: "Henry's Kitchen", items: STARTER, next: 1, sales: []};
+try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.items) S = Object.assign(S, saved); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+if (!S.leanAdded) {
+  if (!S.items.some(i => i.special === 'lean')) S.items.push({...STARTER.find(i => i.special === 'lean')});
+  S.leanAdded = true; save();
+}
+let cart = [];  // [{id, qty}]
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = c => '$' + Math.floor(c / 100) + '.' + String(c % 100).padStart(2, '0');
+const short = c => c % 100 ? money(c) : '$' + c / 100;
+const col = i => COLS[((i % COLS.length) + COLS.length) % COLS.length];
+const lines = () => cart.map(c => { const it = S.items.find(i => i.id === c.id); return it && {...it, qty: c.qty, total: it.cents * c.qty}; }).filter(Boolean);
+const total = () => lines().reduce((a, l) => a + l.total, 0);
+const show = id => { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; };
+
+/* Sound: synthesised so nothing needs loading. iOS needs the first sound to start from a tap. */
+let ac;
+function audio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (ac.state === 'suspended') ac.resume().catch(() => {});
+  return ac;
+}
+function bell(freq, start, decay, vol, partials) {
+  const a = audio(); if (!a) return;
+  const t0 = a.currentTime + start, g = a.createGain();
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 6 / decay);
+  g.connect(a.destination);
+  for (const [m, amp] of partials) {
+    const o = a.createOscillator(), og = a.createGain();
+    o.frequency.value = freq * m; og.gain.value = amp;
+    o.connect(og); og.connect(g); o.start(t0); o.stop(t0 + 6 / decay + 0.05);
+  }
+}
+const BELL = [[1, 1], [2.76, .25], [5.4, .08]];
+const ding = () => { bell(1318.5, 0, 4, .35, BELL); bell(1975.5, .11, 3.5, .3, BELL); };
+const blip = (f = 880) => bell(f, 0, 40, .25, [[1, 1], [2, .2]]);
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+/* Register */
+function renderReg() {
+  $('shopName').textContent = S.shop;
+  $('grid').innerHTML = S.items.map(it => {
+    const q = (cart.find(c => c.id === it.id) || {}).qty || 0;
+    return `<button class="tile" data-id="${esc(it.id)}" style="background:${col(it.tint)}59;border-color:${q ? col(it.tint) : 'transparent'}" aria-label="${esc(it.name)}, ${short(it.cents)}">
+      <span class="e">${esc(it.emoji || '🛍️')}</span><span class="n">${esc(it.name)}</span><span class="p">${short(it.cents)}</span>
+      ${q ? `<span class="q" style="background:${col(it.tint)}">${q}</span>` : ''}</button>`;
+  }).join('');
+  const ls = lines();
+  $('order').innerHTML = ls.length
+    ? `<div class="lines" id="ls">${ls.map(l => `<div class="line"><span>${esc(l.emoji)}</span><span>${esc(l.name)}</span>${l.qty > 1 ? `<span class="x">× ${l.qty}</span>` : ''}<span class="amt">${money(l.total)}</span><button class="minus" data-rm="${esc(l.id)}" aria-label="Remove one ${esc(l.name)}">−</button></div>`).join('')}</div>
+       <div class="total"><span>Total</span><b>${money(total())}</b></div>`
+    : `<div class="empty">Tap the food to add it to the order</div>`;
+  const ll = $('ls'); if (ll) ll.scrollTop = ll.scrollHeight;
+  $('clear').hidden = !ls.length;
+  $('charge').disabled = !ls.length;
+  $('charge').textContent = ls.length ? 'Charge ' + money(total()) : 'Charge';
+}
+$('grid').addEventListener('click', e => {
+  const t = e.target.closest('.tile'); if (!t) return;
+  const c = cart.find(c => c.id === t.dataset.id);
+  c ? c.qty++ : cart.push({id: t.dataset.id, qty: 1});
+  blip(); buzz(8); renderReg();
+});
+$('order').addEventListener('click', e => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  const c = cart.find(c => c.id === b.dataset.rm); if (!c) return;
+  if (--c.qty <= 0) cart = cart.filter(x => x !== c);
+  blip(587); renderReg();
+});
+$('clear').onclick = () => { cart = []; blip(587); renderReg(); };
+
+/* Music: plays lean.json (converted from the MIDI file) on a small Web Audio synth. */
+const Music = (() => {
+  let data = groove(), master = null, comp = null, timer = null, t0 = 0, idx = 0, noise = null;
+  try { const st = JSON.parse(localStorage.getItem(SONGKEY)); if (st && st.notes && st.notes.length) data = st; } catch (e) {}
+  if (data.builtin) fetch('lean.json').then(r => r.ok ? r.json() : null).then(d => {
+    if (d && d.notes && data.builtin) data = {...d, first: d.notes[0][0], transpose: 12, name: 'Smooth Criminal'};
+  }).catch(() => {});
+
+  /* An original 4-bar funk loop at 116 bpm, used when no song is loaded. */
+  function groove() {
+    const st = 60 / 116 / 4, bar = st * 16, notes = [], go = .3;
+    const add = (b, step, len, ch, note, vel) => notes.push([go + b * bar + step * st, len * st, ch, note, vel]);
+    const bass = [[[0,40],[3,40],[4,43],[6,45],[8,47],[10,50],[11,47],[14,45]], [[0,45],[3,45],[4,48],[6,50],[8,52],[10,50],[12,48],[14,47]]];
+    const chords = [[52,55,59,62], [57,60,64,67]];
+    for (let b = 0; b < 4; b++) {
+      for (const k of [0, 6, 8, 11]) add(b, k, 1, 9, 36, 110);
+      for (const k of [4, 12]) add(b, k, 1, 9, 38, 100);
+      for (let k = 0; k < 16; k += 2) add(b, k, 1, 9, k === 14 ? 46 : 42, k % 4 ? 55 : 75);
+      for (const [k, n] of bass[b % 2]) add(b, k, 1.6, 1, n, 105);
+      for (const k of [2, 10]) for (const n of chords[b % 2]) add(b, k, 1.5, 2, n, 70);
+    }
+    notes.sort((x, y) => x[0] - y[0]);
+    return {notes, programs: {1: 39, 2: 61, 9: 0}, first: go, loop: bar * 4, transpose: 0, builtin: true, name: 'Built-in groove'};
+  }
+  const VOICES = [  // [from program, to program, waves, detune cents, lowpass x freq (cap), attack, release, gain, pluck decay]
+    [8, 15, ['sine', 'sine'], [0, 2400], 0, .005, .9, .22, 1.2],
+    [24, 31, ['square'], [0], 2000, .003, .05, .09, .16],
+    [32, 39, ['sawtooth', 'square'], [0, -1200], 1100, .005, .07, .28, 0],
+    [40, 52, ['sawtooth', 'sawtooth'], [-7, 7], 2400, .07, .3, .05, 0],
+    [53, 55, ['triangle', 'triangle'], [-6, 6], 1600, .08, .3, .09, 0],
+    [56, 63, ['sawtooth', 'sawtooth'], [-5, 5], 3200, .02, .12, .07, 0],
+    [88, 95, ['triangle', 'sawtooth'], [-8, 8], 1500, .2, .5, .045, 0],
+  ];
+  function tone(n, when) {
+    const [, dur, ch, note, vel] = n, prog = +(data.programs[ch] ?? 0);
+    const v = VOICES.find(r => prog >= r[0] && prog <= r[1]) || [0, 0, ['triangle'], [0], 3000, .01, .1, .1, 0];
+    const [, , waves, det, lp, att, rel, gain, pluck] = v;
+    const f = 440 * 2 ** ((note + (data.transpose || 0) - 69) / 12), amp = gain * (vel / 127) ** 1.4;
+    const g = ac.createGain(), end = when + dur;
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(amp, when + att);
+    let stopAt;
+    if (pluck) { g.gain.exponentialRampToValueAtTime(.0001, when + att + pluck); stopAt = when + att + pluck + .05; }
+    else { g.gain.setValueAtTime(amp, Math.max(end, when + att)); g.gain.linearRampToValueAtTime(0, Math.max(end, when + att) + rel); stopAt = Math.max(end, when + att) + rel + .05; }
+    let out = g;
+    if (lp) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = Math.min(lp, f * 8); fl.connect(g); out = fl; }
+    waves.forEach((w, i) => { const o = ac.createOscillator(); o.type = w; o.frequency.value = f; o.detune.value = det[i] || 0; o.connect(out); o.start(when); o.stop(stopAt); });
+    g.connect(master);
+  }
+  function hit(note, vel, when) {
+    const amp = (vel / 127) ** 1.3;
+    const env = (node, a, decay) => { const g = ac.createGain(); g.gain.setValueAtTime(a * amp, when); g.gain.exponentialRampToValueAtTime(.0001, when + decay); node.connect(g); g.connect(master); return g; };
+    const hiss = (type, freq, a, decay) => { const s = ac.createBufferSource(); s.buffer = noise; const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; s.connect(f); env(f, a, decay); s.start(when); s.stop(when + decay + .05); };
+    const thump = (f1, f2, a, decay) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(f1, when); o.frequency.exponentialRampToValueAtTime(f2, when + decay * .5); env(o, a, decay); o.start(when); o.stop(when + decay + .05); };
+    if (note === 35 || note === 36) thump(160, 45, .9, .32);
+    else if ([38, 40, 39, 27, 28, 29].includes(note)) { hiss('highpass', 1300, .45, .16); thump(220, 160, .25, .08); }
+    else if (note === 42 || note === 44) hiss('highpass', 7500, .16, .05);
+    else if (note === 46) hiss('highpass', 7000, .16, .3);
+    else if ([49, 52, 55, 57].includes(note)) hiss('highpass', 5000, .22, 1.1);
+    else if (note === 51 || note === 59) hiss('bandpass', 7000, .14, .45);
+    else if ([41, 43, 45, 47, 48, 50].includes(note)) thump(80 + (note - 41) * 18, 60 + (note - 41) * 12, .5, .3);
+    else hiss('bandpass', 3000, .15, .04);
+  }
+  function pump() {
+    if (!master) return;
+    const now = ac.currentTime, ns = data.notes;
+    while (idx < ns.length && t0 + ns[idx][0] < now + .4) {
+      const n = ns[idx++], when = Math.max(t0 + n[0], now);
+      if (t0 + n[0] < now - .15) continue;  // fell behind (tab was asleep): skip, don't pile up
+      n[2] === 9 ? hit(n[3], n[4], when) : tone(n, when);
+    }
+    if (idx >= ns.length) {
+      if (data.loop) { t0 += data.loop; idx = 0; }
+      else { clearInterval(timer); timer = null; }
+    }
+  }
+  function play() {
+    const a = audio(); if (!a || !data) return false;
+    stop();
+    if (!noise) { noise = a.createBuffer(1, a.sampleRate, a.sampleRate); const ch = noise.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; }
+    comp = a.createDynamicsCompressor(); comp.connect(a.destination);
+    master = a.createGain(); master.gain.value = .7; master.connect(comp);
+    t0 = a.currentTime + .1; idx = 0;
+    timer = setInterval(pump, 50); pump();
+    return true;
+  }
+  function stop() {
+    if (timer) clearInterval(timer); timer = null;
+    if (master) { const m = master, c = comp; m.gain.setTargetAtTime(0, ac.currentTime, .08); setTimeout(() => { m.disconnect(); c.disconnect(); }, 500); }
+    master = comp = null;
+  }
+  function use(song) { stop(); data = song || groove(); }
+  return {play, stop, use, get song() { return data; }};
+})();
+
+/* Reads a standard MIDI file into the same note list the converter makes. */
+function parseMidi(buf) {
+  const b = new Uint8Array(buf), dv = new DataView(buf);
+  const tag = i => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+  if (tag(0) !== 'MThd') throw new Error('not midi');
+  const ntr = dv.getUint16(10), div = dv.getUint16(12);
+  if (div & 0x8000) throw new Error('timecode midi');
+  const ev = [], tempos = [];
+  let pos = 8 + dv.getUint32(4);
+  for (let t = 0; t < ntr && pos + 8 <= b.length; t++) {
+    if (tag(pos) !== 'MTrk') break;
+    let i = pos + 8, tick = 0, rs = 0;
+    const end = Math.min(b.length, i + dv.getUint32(pos + 4));
+    pos = end;
+    const vlq = () => { let v = 0, c; do { c = b[i++]; v = (v << 7) | (c & 127); } while (c & 128 && i < end); return v; };
+    while (i < end) {
+      tick += vlq();
+      const s = b[i];
+      if (s === 0xFF) { const ty = b[i + 1]; i += 2; const l = vlq(); if (ty === 0x51) tempos.push([tick, (b[i] << 16) | (b[i + 1] << 8) | b[i + 2]]); i += l; continue; }
+      if (s === 0xF0 || s === 0xF7) { i++; i += vlq(); continue; }
+      if (s & 0x80) { rs = s; i++; }
+      const hi = rs & 0xF0, ch = rs & 15;
+      let a, c = 0;
+      if (hi === 0xC0 || hi === 0xD0) a = b[i++]; else { a = b[i]; c = b[i + 1]; i += 2; }
+      ev.push([tick, hi, ch, a, c, ev.length]);
+    }
+  }
+  ev.sort((x, y) => x[0] - y[0] || x[5] - y[5]);
+  tempos.sort((x, y) => x[0] - y[0]);
+  if (!tempos.length) tempos.push([0, 500000]);
+  const secs = tick => { let s = 0, lt = 0, us = 500000; for (const [tt, u] of tempos) { if (tt > tick) break; s += (tt - lt) * us / div / 1e6; lt = tt; us = u; } return s + (tick - lt) * us / div / 1e6; };
+  const vol = Array(16).fill(100), expr = Array(16).fill(127), programs = {}, on = {}, notes = [];
+  const r3 = x => Math.round(x * 1000) / 1000;
+  for (const [tick, hi, ch, a, c] of ev) {
+    if (hi === 0xC0) { if (!(ch in programs)) programs[ch] = a; }
+    else if (hi === 0xB0 && a === 7) vol[ch] = c;
+    else if (hi === 0xB0 && a === 11) expr[ch] = c;
+    else if (hi === 0x90 && c > 0) (on[ch * 128 + a] ||= []).push([tick, Math.round(c * vol[ch] * expr[ch] / (127 * 127))]);
+    else if (hi === 0x80 || hi === 0x90) {
+      const q = on[ch * 128 + a];
+      if (q && q.length) { const [st, v] = q.shift(), s0 = secs(st); notes.push([r3(s0), r3(Math.max(.03, secs(tick) - s0)), ch, a, v]); }
+    }
+  }
+  if (!notes.length) throw new Error('no notes');
+  notes.sort((x, y) => x[0] - y[0]);
+  return {notes, programs, first: notes[0][0], transpose: 12};
+}
+
+/* The Lean: music in, terminal wobbles on the first downbeat, then the stage and dancer take over */
+let leanTimers = [], leanLock = false, leaning = false;
+const BAR = 4 * 60 / 116;
+function startLean() {
+  leaning = true; leanLock = true;
+  Music.play();
+  $('hint').textContent = '';
+  const at = (sec, f) => leanTimers.push(setTimeout(f, sec * 1000 + 100));
+  const FIRST = Math.min(6, Music.song.first || 0);
+  at(FIRST, () => $('term').classList.add('wobble'));
+  at(FIRST + BAR, () => { $('term').classList.remove('wobble'); $('term').classList.add('lean'); });
+  at(FIRST + BAR * 3, () => { leanLock = false; $('hint').textContent = 'Tap the card anywhere on the screen'; });
+}
+function endLean(music = true) {
+  leanTimers.forEach(clearTimeout); leanTimers = []; leanLock = false;
+  $('term').classList.remove('wobble', 'lean');
+  $('hint').textContent = 'Tap the card anywhere on the screen';
+  if (music) { Music.stop(); leaning = false; }
+}
+
+/* Terminal */
+let paying = false;
+$('charge').onclick = () => {
+  audio();  // unlock sound on this tap so the ding can play later
+  paying = false;
+  $('term').classList.remove('busy');
+  $('tapTxt').textContent = 'Tap your card here';
+  $('termShop').textContent = S.shop;
+  $('termAmt').textContent = money(total());
+  endLean();
+  if (lines().some(l => l.special === 'lean')) startLean();
+  show('term');
+};
+$('cancel').onclick = () => { paying = false; endLean(); show('reg'); };
+$('term').addEventListener('pointerdown', e => {
+  if (paying || leanLock || e.target.closest('.close')) return;
+  paying = true;
+  audio(); buzz(15);
+  $('term').classList.add('busy');
+  $('tapTxt').textContent = 'Reading card…';
+  setTimeout(approve, 650);
+});
+function approve() {
+  if (!paying) return;
+  const sale = {n: S.next++, date: Date.now(), lines: lines().map(({name, emoji, cents, qty, total}) => ({name, emoji, cents, qty, total})), last4: Math.random().toString(16).slice(2, 6).toUpperCase()};
+  sale.total = sale.lines.reduce((a, l) => a + l.total, 0);
+  S.sales.push(sale); if (S.sales.length > 300) S.sales.shift(); save();
+  ding(); buzz([30, 40, 60]);
+  if (leaning) { leanTimers.forEach(clearTimeout); leanTimers = []; }
+  $('thanks').textContent = leaning ? 'Very smooth.' : 'Thank you!';
+  $('okAmt').textContent = money(sale.total);
+  show('ok');
+  setTimeout(() => { if (!$('ok').hidden) receipt(sale); }, 2000);
+}
+
+/* Receipt */
+function zig() {
+  const n = 28, d = 7, pts = ['0 0', '100% 0', `100% calc(100% - ${d}px)`];
+  for (let i = 1; i <= n; i++) pts.push(`${100 - (i - .5) * 100 / n}% 100%`, `${100 - i * 100 / n}% calc(100% - ${d}px)`);
+  return pts.join(',');
+}
+$('paper').style.setProperty('--zig', zig());
+function receipt(sale) {
+  const d = new Date(sale.date);
+  $('paper').innerHTML = `<h3>${esc(S.shop.toUpperCase())}</h3>
+    <div>${d.toLocaleDateString('en-AU', {day: 'numeric', month: 'short', year: 'numeric'})} ${d.toLocaleTimeString('en-AU', {hour: 'numeric', minute: '2-digit'})}</div>
+    <div>Receipt #${String(sale.n).padStart(4, '0')}</div><hr>
+    ${sale.lines.map(l => `<div class="row"><span>${l.qty} × ${esc(l.name)}</span><span>${money(l.total)}</span></div>${l.qty > 1 ? `<div class="each">@ ${money(l.cents)} each</div>` : ''}`).join('')}
+    <hr><div class="row tot"><span>TOTAL</span><span>${money(sale.total)}</span></div><hr>
+    <div>Paid by card</div><div>Contactless •••• ${esc(sale.last4)}</div><div style="font-weight:800;margin-top:6px">APPROVED</div><hr>
+    <div style="font-weight:800">Thank you, come again!</div><div class="heart">♥</div>`;
+  show('rec');
+  $('rec').querySelector('.roll').scrollTop = 0;
+}
+$('newSale').onclick = () => { cart = []; endLean(); renderReg(); show('reg'); };
+
+/* Settings */
+function renderSet() {
+  $('shopIn').value = S.shop;
+  $('itemsEd').innerHTML = S.items.map(it => `<div class="field" data-id="${esc(it.id)}">
+      <input class="em" data-k="emoji" value="${esc(it.emoji)}" aria-label="Picture">
+      <input data-k="name" value="${esc(it.name)}" aria-label="Name" maxlength="20">
+      <input class="pr" data-k="price" value="${esc(short(it.cents).slice(1))}" inputmode="decimal" aria-label="Price in dollars">
+      <button class="del" data-del aria-label="Delete ${esc(it.name)}">×</button></div>`).join('');
+  const today = new Date().toDateString(), ts = S.sales.filter(s => new Date(s.date).toDateString() === today);
+  $('takings').textContent = `Today: ${money(ts.reduce((a, s) => a + s.total, 0))} from ${ts.length} sale${ts.length === 1 ? '' : 's'}`;
+}
+function renderSong(msg) {
+  const d = Music.song;
+  $('songNow').textContent = msg || (d.builtin ? 'Playing the built-in groove' : 'Playing: ' + d.name);
+}
+$('songFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const song = parseMidi(await f.arrayBuffer());
+    song.name = f.name.replace(/\.midi?$/i, '');
+    Music.use(song);
+    let kept = true;
+    try { localStorage.setItem(SONGKEY, JSON.stringify(song)); } catch (err) { kept = false; }
+    renderSong(kept ? null : 'Playing: ' + song.name + ' (until this page is closed)');
+  } catch (err) { renderSong("That file didn't work. Pick a .mid file."); }
+};
+$('songReset').onclick = () => { try { localStorage.removeItem(SONGKEY); } catch (e) {} Music.use(null); renderSong(); };
+$('openSet').onclick = () => { renderSet(); renderSong(); show('set'); };
+$('closeSet').onclick = () => { renderReg(); show('reg'); };
+$('shopIn').oninput = e => { S.shop = e.target.value.trim() || 'My Shop'; save(); };
+$('itemsEd').addEventListener('input', e => {
+  const f = e.target.closest('.field'), it = f && S.items.find(i => i.id === f.dataset.id); if (!it) return;
+  const k = e.target.dataset.k, v = e.target.value;
+  if (k === 'emoji') it.emoji = Array.from(v).slice(-1).join('') || it.emoji;
+  if (k === 'name') it.name = v.trim() || 'Item';
+  if (k === 'price') { const n = parseFloat(v.replace(/[$,]/g, '')); if (n >= 0 && n < 100000) it.cents = Math.round(n * 100); }
+  save();
+});
+$('itemsEd').addEventListener('click', e => {
+  if (!e.target.closest('[data-del]')) return;
+  const id = e.target.closest('.field').dataset.id;
+  S.items = S.items.filter(i => i.id !== id); cart = cart.filter(c => c.id !== id); save(); renderSet();
+});
+$('addItem').onclick = () => {
+  S.items.push({id: Math.random().toString(36).slice(2), name: 'New item', emoji: '🍪', cents: 500, tint: S.items.length});
+  save(); renderSet();
+  const ins = $('itemsEd').querySelectorAll('[data-k=name]'); ins[ins.length - 1].focus();
+};
+$('reset').onclick = e => {
+  const b = e.currentTarget;
+  if (b.dataset.sure) { S.items = STARTER.map(i => ({...i})); cart = []; save(); renderSet(); b.textContent = 'Put the starter menu back'; delete b.dataset.sure; }
+  else { b.dataset.sure = 1; b.textContent = 'Tap again to replace all items'; }
+};
+
+renderReg();
+}
+</script>
+</body>
+</html>
